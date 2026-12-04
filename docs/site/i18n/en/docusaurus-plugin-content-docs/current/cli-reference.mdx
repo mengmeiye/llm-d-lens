@@ -73,7 +73,7 @@ Source- and cluster-scoped subcommands accept these common options:
 | `migrate {plan,start,step,status,finish} <instance>` | Move a workload replica-by-replica across namespaces or clusters without dropping capacity. | `<action> <instance> --from NS --to NS [--workload W] [--stack PATH] [--name TARGET_NAME] [--from-context C] [--to-context C] [--from-kubeconfig F] [--to-kubeconfig F] [--from-source S] [--to-source S] [--with-companions] [--expected-digest D] [--drain CMD \| --no-drain] [--timeout SEC] [-y\|--yes]` |
 | `status <instance>` | Show live object states, pod readiness, warning events, previous container crash logs, Service endpoints, and persisted scale overrides for one instance. | `<instance>`, `--watch` (polls every 10 seconds), shared target flags |
 | `list` | List all `llmd` instances recorded in the target namespace (`INSTANCE`, `MODE`, `PHASE`, `PODS`, `GPUS`, `STACK`). | Shared target flags |
-| `teardown <instance>` | Delete recorded objects whose UID (and `llmd` labels, when managed) still match. Keeps PVCs by default. | `<instance>`, `--delete-volumes`, `--forget` (removes only the record, leaving objects running), `-y/--yes`, shared target flags |
+| `teardown <instance>` | Delete recorded objects whose UID (and `llmd` labels, when managed) still match. Keeps PVCs by default. | `<instance>`, `--delete-volumes`, `--delete-harness` (first deletes every llm-d-benchmark harness pod in the namespace, `app=llmdbench-harness-launcher,function=load_generator`), `--forget` (removes only the record, leaving objects running), `-y/--yes`, shared target flags |
 
 ### Instance state and lifecycle phases
 

@@ -75,7 +75,9 @@ so the record's shape is only documented by reading them.
 
 - `llmd` applies a cluster-scoped object, or an object outside the target
   namespace.
-- `llmd` overwrites or deletes an object it did not create or record.
+- `llmd` overwrites or deletes an object it did not create or record. The one
+  exception is opt-in: `teardown --delete-harness` deletes llm-d-benchmark's
+  harness pods.
 - The record stores Secret data.
 - The engine imports `llm_d_lens`, FastAPI, the database layer or auth, or gains
   a runtime dependency beyond PyYAML.
@@ -464,6 +466,10 @@ Local paths follow the [storage layout](storage-layout.md).
   for `mode: llmd`, while it still carries the instance label.
 - `PersistentVolumeClaim` entries are kept by `teardown` unless
   `--delete-volumes` is passed; the record then stays with `phase: Removed`.
+- `teardown --delete-harness` first deletes every pod in the namespace labelled
+  `app=llmdbench-harness-launcher,function=load_generator`. These pods are not
+  recorded, so the label is the only match; the delete permission for pods is
+  checked with the others, and the pods are listed before anything is removed.
 - A plan's digest is SHA-256 over sorted JSON of namespace, instance and
   rendered objects. `--expected-digest` takes the full value or a prefix of at
   least 16 characters, and `standup` and `rollouts start` refuse any other

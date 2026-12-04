@@ -14,6 +14,15 @@ CLAIM = {
 }
 
 
+def harness_pods(fake):
+    """What ``llmdbenchmark run`` leaves in the namespace: a load generator, and a data-access pod."""
+    for name, labels in (
+        ("llmdbench-harness-launcher-0", {"app": "llmdbench-harness-launcher", "function": "load_generator"}),
+        ("access-to-harness-data-workload-pvc", {"role": "llm-d-benchmark-data-access"}),
+    ):
+        fake.put("team-a", {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": name, "labels": labels}})
+
+
 def test_teardown_removes_exactly_what_the_instance_owns(llmrepo, cluster):  # noqa: F811
     kube = stood_up(llmrepo, cluster)
     cluster.put("team-a", {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "unrelated"}})
@@ -60,6 +69,29 @@ def test_teardown_checks_delete_permission_before_anything(llmrepo, cluster):  #
     assert inventory.require(kube, "team-a", "r1")["phase"] == "Applied"
 
 
+def test_harness_pods_are_deleted_only_when_asked_for(llmrepo, cluster):  # noqa: F811
+    kube = stood_up(llmrepo, cluster)
+    harness_pods(cluster)
+    assert lifecycle.teardown(kube, "team-a", "r1")["harness"] == []
+    assert len(cluster.names("team-a", "pods")) == 2
+
+    kube = stood_up(llmrepo, cluster)
+    result = lifecycle.teardown(kube, "team-a", "r1", delete_harness=True)
+    assert result["harness"] == ["Pod/llmdbench-harness-launcher-0"]
+    assert result["deleted"] == ["Deployment/model-a", "Service/model-a"]
+    assert cluster.names("team-a", "pods") == ["access-to-harness-data-workload-pvc"]
+
+
+def test_delete_harness_checks_pod_permission_first(llmrepo, cluster):  # noqa: F811
+    kube = stood_up(llmrepo, cluster)
+    harness_pods(cluster)
+    cluster.denied = {("delete", "pods")}
+    with pytest.raises(PolicyError, match="pods"):
+        lifecycle.teardown(kube, "team-a", "r1", delete_harness=True)
+    assert inventory.require(kube, "team-a", "r1")["phase"] == "Applied"
+    assert cluster.get("team-a", "pods", "llmdbench-harness-launcher-0") is not None
+
+
 def test_forget_leaves_every_object(llmrepo, cluster):  # noqa: F811
     kube = stood_up(llmrepo, cluster)
     assert lifecycle.teardown(kube, "team-a", "r1", forget=True)["forgot"]
@@ -74,3 +106,13 @@ def test_teardown_command_asks_unless_yes(llmrepo, cluster, tmp_path, capsys, mo
     assert main([*state, "teardown", "r1"]) == 2  # no terminal to confirm
     assert main([*state, "teardown", "r1", "-y"]) == 0
     assert "Removed 2 object(s) of r1" in capsys.readouterr().out
+
+
+def test_teardown_command_deletes_harness_pods(llmrepo, cluster, tmp_path, capsys, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("lens.commands.RUNNER", cluster)
+    stood_up(llmrepo, cluster)
+    harness_pods(cluster)
+    state = ["--state-dir", str(tmp_path)]
+    assert main([*state, "teardown", "r1", "--forget", "--delete-harness", "-y"]) == 2
+    assert main([*state, "teardown", "r1", "--delete-harness", "-y"]) == 0
+    assert "Removed 1 llm-d-benchmark harness pod(s) from team-a" in capsys.readouterr().out

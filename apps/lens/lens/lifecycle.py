@@ -4,7 +4,8 @@ Standup writes the instance's record *before* it applies anything, so an interru
 standup can still be torn down, then applies the planned objects with server-side apply.
 A later standup of the same instance updates its objects and prunes the ones the stack no
 longer holds. Teardown deletes exactly the recorded objects whose UID still matches;
-PersistentVolumeClaims are kept unless asked for.
+PersistentVolumeClaims are kept unless asked for. Only when asked for, it also deletes the
+pods llm-d-benchmark ran a benchmark in, which the instance does not own.
 """
 
 from __future__ import annotations
@@ -17,6 +18,10 @@ from .kube import Kube
 from .model import INSTANCE_LABEL, KEPT_KINDS, MANAGED_BY_LABEL, MANAGED_BY_VALUE
 from .plan import Plan
 from .preflight import resources
+
+#: llm-d-benchmark's harness pods: its default ``harness.podLabel`` and the function it gives
+#: every load generator. ``llmdbenchmark teardown`` deletes the pods this selects.
+HARNESS_SELECTOR = "app=llmdbench-harness-launcher,function=load_generator"
 
 
 def standup(kube: Kube, plan: Plan, *, expected_digest: str = "", actor: str = "") -> dict[str, Any]:
@@ -112,13 +117,21 @@ def _prune(kube: Kube, namespace: str, instance: str, stale: list[dict[str, Any]
 
 
 def teardown(
-    kube: Kube, namespace: str, instance: str, *, delete_volumes: bool = False, forget: bool = False
+    kube: Kube,
+    namespace: str,
+    instance: str,
+    *,
+    delete_volumes: bool = False,
+    forget: bool = False,
+    delete_harness: bool = False,
 ) -> dict[str, Any]:
     """Delete what the instance owns, newest first, and its record.
 
     An object is deleted only while its UID is the recorded one (and, for objects llmd applied,
     while it still carries the instance's labels); anything else is skipped and reported.
-    ``forget`` deletes only the record: the objects stay as they are, unmanaged."""
+    ``forget`` deletes only the record: the objects stay as they are, unmanaged.
+    ``delete_harness`` also deletes every pod in the namespace that :data:`HARNESS_SELECTOR`
+    selects, before the stack those pods send load to."""
     record = inventory.require(kube, namespace, instance)
     imported = inventory.management(record) == inventory.IMPORTED
     if forget:
@@ -129,11 +142,12 @@ def teardown(
             "deleted": [],
             "kept": [],
             "skipped": [],
+            "harness": [],
             "forgot": True,
         }
     targets = [item for item in record["objects"] if delete_volumes or item["kind"] not in KEPT_KINDS]
     kept = [item for item in record["objects"] if item not in targets]
-    names = sorted({item["resource"] for item in targets} | {"configmaps"})
+    names = sorted({item["resource"] for item in targets} | {"configmaps"} | ({"pods"} if delete_harness else set()))
     answers = kube.access_reviews([("delete", *_split(name), namespace) for name in names])
     denied = [name for name, allowed in zip(names, answers, strict=True) if allowed is False]
     if denied:
@@ -141,7 +155,16 @@ def teardown(
             f"you cannot delete {', '.join(denied)} in {namespace}; nothing was removed",
             hint="Ask a namespace administrator for the missing permission.",
         )
+    # Listed before anything changes, so a failed read removes nothing.
+    harness_pods = kube.get_json("pods", namespace, selector=HARNESS_SELECTOR) if delete_harness else []
     inventory.write(kube, {**record, "phase": "Deleting"})
+    harness = []
+    if harness_pods:
+        kube.progress(f"deleting {len(harness_pods)} llm-d-benchmark harness pod(s)")
+    for pod in harness_pods:
+        name = pod["metadata"]["name"]
+        if kube.delete("pods", name, namespace):
+            harness.append(f"Pod/{name}")
     deleted, skipped = [], []
     kube.progress(f"reading {len(targets)} object(s) of {instance}")
     kube.prefetch([(item["resource"], item["name"]) for item in targets], namespace)
@@ -171,6 +194,7 @@ def teardown(
         "deleted": deleted,
         "kept": [f"{item['kind']}/{item['name']}" for item in kept],
         "skipped": skipped,
+        "harness": harness,
     }
 
 

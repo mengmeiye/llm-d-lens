@@ -73,7 +73,7 @@ python3 -m venv .venv
 | `migrate {plan,start,step,status,finish} <instance>` | 跨命名空间或跨集群逐副本迁移工作负载，保持服务不中断。 | `<action> <instance> --from NS --to NS [--workload W] [--stack PATH] [--name TARGET_NAME] [--from-context C] [--to-context C] [--from-kubeconfig F] [--to-kubeconfig F] [--from-source S] [--to-source S] [--with-companions] [--expected-digest D] [--drain CMD \| --no-drain] [--timeout SEC] [-y\|--yes]` |
 | `status <instance>` | 查看单个实例的实时对象状态、Pod 就绪度、告警事件、崩溃容器前序日志、Service 端点与已保存的扩缩容覆盖值。 | `<instance>`、`--watch`（每 10 秒轮询一次），以及共享目标参数 |
 | `list` | 列出目标命名空间内记录的所有 `llmd` 实例（`INSTANCE`、`MODE`、`PHASE`、`PODS`、`GPUS`、`STACK`）。 | 共享目标参数 |
-| `teardown <instance>` | 删除 UID（以及在托管模式下 `llmd` 标签）仍匹配的已记录对象。默认保留 PVC。 | `<instance>`、`--delete-volumes`、`--forget`（仅删除记录，保留运行中的对象）、`-y/--yes`，以及共享目标参数 |
+| `teardown <instance>` | 删除 UID（以及在托管模式下 `llmd` 标签）仍匹配的已记录对象。默认保留 PVC。 | `<instance>`、`--delete-volumes`、`--delete-harness`（先删除命名空间内所有 llm-d-benchmark harness Pod，即 `app=llmdbench-harness-launcher,function=load_generator`）、`--forget`（仅删除记录，保留运行中的对象）、`-y/--yes`，以及共享目标参数 |
 
 ### 实例状态与生命周期阶段
 

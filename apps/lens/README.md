@@ -189,6 +189,14 @@ server-side apply. It also records the `--var` and `--set` values with the
 instance. `teardown` deletes exactly the recorded objects whose UID still
 matches. Claims are kept unless you pass `--delete-volumes`.
 
+A benchmark of the instance is not part of it. `llmdbenchmark run` deletes its
+harness pods when it finishes, but leaves them when a step fails, when it is
+interrupted, or with `--no-cleanup` or `--debug`. `teardown --delete-harness`
+deletes them first, before the stack they send load to: every pod in the
+namespace labelled `app=llmdbench-harness-launcher,function=load_generator`,
+whichever instance it benchmarked. `llmdbenchmark teardown` deletes the same
+pods.
+
 ## Companions
 
 Some teams keep parts of a namespace apart from the model stack on purpose, so
